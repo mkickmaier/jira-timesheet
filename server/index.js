@@ -182,6 +182,18 @@ async function start() {
     openBrowser(url);
   });
 
+  // Ensure Node keepAliveTimeout is higher than NGINX (65s) to prevent idle connection race conditions
+  server.keepAliveTimeout = 65000;
+  server.headersTimeout = 66000;
+
+  process.on('uncaughtException', (err) => {
+    console.error('[FATAL] Uncaught Exception:', err);
+  });
+
+  process.on('unhandledRejection', (reason, promise) => {
+    console.error('[FATAL] Unhandled Rejection at:', promise, 'reason:', reason);
+  });
+
   const shutdown = (signal) => {
     console.log(`Received ${signal}, shutting down gracefully...`);
     server.close(() => {

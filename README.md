@@ -7,6 +7,11 @@ Features:
 - **PI Capacity Planning**: Visualize planned capacity vs. available capacity across iterations (sprints) for entire teams.
 - Server-only credentials via .env; browser talks only to the local server
 
+Planning dates use local calendar days, including across daylight-saving changes.
+Bulk status updates store type IDs; older entries stored as unique type labels are
+normalized when loaded and saved. Previously shifted dates are not moved
+automatically; check and reapply affected entries on their intended dates.
+
 ## Prerequisites
 - Node.js 18+ (for local development)
 - Podman and podman-compose (for containerized deployment)

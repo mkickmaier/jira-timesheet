@@ -169,8 +169,8 @@ function exportExcel(pi, startDate, endDate, filterEvent, res) {
     const filterEndDate = endDate || currentPlanning.endDate || formatDate(defaultEnd);
     const filter = filterEvent || 'all';
 
-    const start = new Date(filterStartDate);
-    const end = new Date(filterEndDate);
+    const start = new Date(filterStartDate + 'T00:00:00');
+    const end = new Date(filterEndDate + 'T00:00:00');
 
     // Build filtered and ordered member list matching frontend logic
     const sortedTeams = Object.keys(currentPlanning.teams).sort((a, b) => {
@@ -538,4 +538,3 @@ module.exports = {
   getWeekNumber,
   formatDate
 };
-

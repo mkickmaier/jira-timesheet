@@ -605,9 +605,11 @@ function hasTypeActive(dayData, typeId, dayPart = 'full') {
 
   if (display === 'right') {
     if (typeId === 'place') {
-      if (dayPart === 'morning') return !!dayData.morningPlace || !!dayData.place || dayData.morningRight === 'place';
-      if (dayPart === 'afternoon') return !!dayData.afternoonPlace || !!dayData.place || dayData.afternoonRight === 'place';
-      return !!dayData.place || !!dayData.right || (!!dayData.morningPlace && !!dayData.afternoonPlace);
+      if (dayPart === 'morning') return !!dayData.morningPlace || !!dayData.place || dayData.morningRight === 'place' || dayData.right === 'place';
+      if (dayPart === 'afternoon') return !!dayData.afternoonPlace || !!dayData.place || dayData.afternoonRight === 'place' || dayData.right === 'place';
+      return !!dayData.place || dayData.right === 'place' ||
+             (!!dayData.morningPlace && !!dayData.afternoonPlace) ||
+             (dayData.morningRight === 'place' && dayData.afternoonRight === 'place');
     }
     if (dayPart === 'morning') return dayData.morningRight === typeId || !!dayData['morning_' + typeId];
     if (dayPart === 'afternoon') return dayData.afternoonRight === typeId || !!dayData['afternoon_' + typeId];
@@ -700,24 +702,30 @@ function getSidebarInfo(dayData, side) {
       afternoonType = getTypeObj('place');
     }
 
-    if (dayData.morningRight) {
-      const t = getTypeObj(dayData.morningRight);
-      morningText = (dayData['morning_' + dayData.morningRight] || t.label || dayData.morningRight);
-      morningType = t;
-    } else if (dayData.right) {
-      const t = getTypeObj(dayData.right);
-      morningText = (dayData[dayData.right] || t.label || dayData.right);
-      morningType = t;
+    const resolveRight = (part) => {
+      const partRight = dayData[part + 'Right'];
+      const right = partRight || dayData.right;
+      if (!right) return null;
+      const placeText = dayData[part + 'Place'] || dayData.place;
+      if (right === 'place' || (placeText && right === placeText)) {
+        const type = getTypeObj('place');
+        return { text: placeText || type.label, type };
+      }
+      const type = getTypeObj(right);
+      const value = partRight ? dayData[part + '_' + right] : dayData[right];
+      return { text: value || type.label || right, type };
+    };
+
+    const morningRight = resolveRight('morning');
+    if (morningRight) {
+      morningText = morningRight.text;
+      morningType = morningRight.type;
     }
 
-    if (dayData.afternoonRight) {
-      const t = getTypeObj(dayData.afternoonRight);
-      afternoonText = (dayData['afternoon_' + dayData.afternoonRight] || t.label || dayData.afternoonRight);
-      afternoonType = t;
-    } else if (dayData.right) {
-      const t = getTypeObj(dayData.right);
-      afternoonText = (dayData[dayData.right] || t.label || dayData.right);
-      afternoonType = t;
+    const afternoonRight = resolveRight('afternoon');
+    if (afternoonRight) {
+      afternoonText = afternoonRight.text;
+      afternoonType = afternoonRight.type;
     }
 
     if (!morningText || !afternoonText) {
@@ -741,6 +749,25 @@ function getSidebarInfo(dayData, side) {
   const afternoonBg = getLightBgColor(afternoonColor);
 
   return { morningText, afternoonText, morningColor, afternoonColor, morningBg, afternoonBg };
+}
+
+function setCellText(container, text, label = '') {
+  const span = document.createElement('span');
+  span.className = 'cell-overflow-text';
+  span.textContent = text;
+  if (label) span.dataset.tooltipLabel = label;
+  container.appendChild(span);
+}
+
+function updateCellTooltip(cell) {
+  const clipped = Array.from(cell.querySelectorAll('.cell-overflow-text'))
+    .filter(text => text.textContent && (text.scrollWidth > text.clientWidth || text.scrollHeight > text.clientHeight))
+    .map(text => text.dataset.tooltipLabel ? `${text.dataset.tooltipLabel}: ${text.textContent}` : text.textContent);
+  if (clipped.length) {
+    cell.title = clipped.join('\n');
+  } else {
+    cell.removeAttribute('title');
+  }
 }
 
 function renderSidebar(sidebarEl, info, isBold = false) {
@@ -768,25 +795,25 @@ function renderSidebar(sidebarEl, info, isBold = false) {
     if (morningText === afternoonText && morningColor === afternoonColor) {
       const fullDiv = document.createElement('div');
       styleSubDiv(fullDiv, true, morningColor, morningBg);
-      fullDiv.textContent = morningText;
+      setCellText(fullDiv, morningText);
       sidebarEl.appendChild(fullDiv);
     } else {
       const amDiv = document.createElement('div');
       styleSubDiv(amDiv, true, morningColor, morningBg);
       amDiv.style.borderBottom = '1px solid rgba(0,0,0,0.05)';
-      amDiv.textContent = morningText;
+      setCellText(amDiv, morningText, 'AM');
       sidebarEl.appendChild(amDiv);
 
       const pmDiv = document.createElement('div');
       styleSubDiv(pmDiv, true, afternoonColor, afternoonBg);
-      pmDiv.textContent = afternoonText;
+      setCellText(pmDiv, afternoonText, 'PM');
       sidebarEl.appendChild(pmDiv);
     }
   } else if (morningText) {
     const amDiv = document.createElement('div');
     styleSubDiv(amDiv, true, morningColor, morningBg);
     amDiv.style.borderBottom = '1px solid rgba(0,0,0,0.05)';
-    amDiv.textContent = morningText;
+    setCellText(amDiv, morningText, 'AM');
     sidebarEl.appendChild(amDiv);
 
     const pmDiv = document.createElement('div');
@@ -800,7 +827,7 @@ function renderSidebar(sidebarEl, info, isBold = false) {
 
     const pmDiv = document.createElement('div');
     styleSubDiv(pmDiv, true, afternoonColor, afternoonBg);
-    pmDiv.textContent = afternoonText;
+    setCellText(pmDiv, afternoonText, 'PM');
     sidebarEl.appendChild(pmDiv);
   } else {
     sidebarEl.style.border = 'none';
@@ -1039,7 +1066,7 @@ function applyTypeToDayData(dayData, typeId, dayPart, customVal = null) {
         delete dayData.afternoonStatus;
       }
     } else {
-      const targetVal = customVal !== null ? customVal : typeId;
+      const targetVal = customVal === null ? 'none' : typeId;
       if (dayPart === 'morning') {
         let {afternoonStatus: aS } = getDayStatuses(dayData);
         dayData.morningStatus = targetVal;
@@ -1181,8 +1208,8 @@ function renderPlanning() {
     endDateInput.value = formatDateLocal(end);
   }
 
-  const start = new Date(startDateInput.value);
-  const end = new Date(endDateInput.value);
+  const start = new Date(startDateInput.value + 'T00:00:00');
+  const end = new Date(endDateInput.value + 'T00:00:00');
 
   const filterSelect = document.getElementById('eventTypeFilter');
   const selectedFilter = filterSelect ? filterSelect.value : 'all';
@@ -1190,7 +1217,7 @@ function renderPlanning() {
   const hasSelectedEvent = (m) => {
     if (selectedFilter === 'all') return true;
     for (let tempD = new Date(start); tempD <= end; tempD.setDate(tempD.getDate() + 1)) {
-      const dateStr = tempD.toISOString().split('T')[0];
+      const dateStr = formatDateLocal(tempD);
       const dayData = (currentPlanning.days[dateStr] && currentPlanning.days[dateStr][m]);
       if (dayData) {
         const { morningStatus, afternoonStatus } = getDayStatuses(dayData);
@@ -1403,7 +1430,7 @@ function renderPlanning() {
   let weekTrAppended = false;
 
   for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
-    const dateStr = d.toISOString().split('T')[0];
+    const dateStr = formatDateLocal(d);
 
     const weekNum = getWeekNumber(d);
     if (weekNum !== currentWeek) {
@@ -1429,7 +1456,7 @@ function renderPlanning() {
         // Add all days of this week within range
         for(let i=0; i<7; i++) {
           if (tempDate >= start && tempDate <= end && getWeekNumber(tempDate) === weekNum) {
-            daysInWeek.push(tempDate.toISOString().split('T')[0]);
+            daysInWeek.push(formatDateLocal(tempDate));
           }
           tempDate.setDate(tempDate.getDate() + 1);
         }
@@ -1752,8 +1779,9 @@ function renderPlanning() {
         // Main Content (60%)
         const mainContent = document.createElement('div');
         mainContent.className = 'cell-main-content';
+        let mainText;
         if (status === 'freetext' && dayData.freetext) {
-          mainContent.textContent = (selectedFilter === 'all' || selectedFilter === 'freetext') ? dayData.freetext : '';
+          mainText = (selectedFilter === 'all' || selectedFilter === 'freetext') ? dayData.freetext : '';
         } else {
           let txt = '';
           if (morningStatus === afternoonStatus) {
@@ -1775,8 +1803,9 @@ function renderPlanning() {
               txt = '';
             }
           }
-          mainContent.textContent = txt;
+          mainText = txt;
         }
+        setCellText(mainContent, mainText);
         contentDiv.appendChild(mainContent);
 
         // Right Sidebar (20%)
@@ -1794,6 +1823,7 @@ function renderPlanning() {
         contentDiv.appendChild(pSidebar);
       }
 
+      td.addEventListener('mouseenter', () => updateCellTooltip(td));
       td.onclick = (e) => {
         if (!currentPlanning.days[dateStr]) currentPlanning.days[dateStr] = {};
         let dayData = currentPlanning.days[dateStr][member] || 'none';
@@ -1903,14 +1933,14 @@ function calculateCapacity() {
   });
 
   // Simple iteration mapping: 14 days per iteration
-  const start = new Date(startDateInput.value);
-  const end = new Date(endDateInput.value);
+  const start = new Date(startDateInput.value + 'T00:00:00');
+  const end = new Date(endDateInput.value + 'T00:00:00');
 
   let dayCount = 0;
   for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
     const itNum = Math.floor(dayCount / 14) + 1;
     const itName = `${pi}_${itNum.toString().padStart(2, '0')}`;
-    const dateStr = d.toISOString().split('T')[0];
+    const dateStr = formatDateLocal(d);
     (d.getDay() === 0 || d.getDay() === 6);
     currentPlanning.members.forEach(member => {
       if (!capacity[member][itName]) capacity[member][itName] = 0;
@@ -2024,4 +2054,3 @@ window.addEventListener('DOMContentLoaded', async () => {
     console.error('Failed to load last PI', e);
   }
 });
-

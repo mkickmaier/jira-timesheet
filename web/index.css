@@ -97,6 +97,19 @@ td:first-child { position: sticky; left: 0; background-color: #f0f4ff; z-index: 
   pointer-events: none;
 }
 
+.cell-overflow-text {
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: hidden;
+}
+
+.cell-main-content .cell-overflow-text {
+  text-overflow: ellipsis;
+}
+
 .week-row { background-color: #f0f4ff; font-weight: bold; }
 .week-row:hover td { background-color: #e0e8f5 !important; }
 
@@ -287,4 +300,3 @@ td:first-child { position: sticky; left: 0; background-color: #f0f4ff; z-index: 
   background: rgba(0,0,0,0.3);
   z-index: 1000;
 }
-

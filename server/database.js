@@ -98,6 +98,38 @@ function pruneOldDailyData(days) {
   return days;
 }
 
+function normalizePlanningStatuses(days, types) {
+  const ids = new Set(types.map(type => type.id));
+  const labels = new Map();
+  for (const type of types) {
+    if (!type.label || (type.display && type.display !== 'middle')) continue;
+    labels.set(type.label, labels.has(type.label) ? null : type.id);
+  }
+  const normalize = status => ids.has(status) ? status : (labels.get(status) || status);
+  let repaired = 0;
+  for (const day of Object.values(days)) {
+    for (const [member, entry] of Object.entries(day)) {
+      if (typeof entry === 'string') {
+        const status = normalize(entry);
+        if (status !== entry) {
+          day[member] = status;
+          repaired++;
+        }
+      } else if (entry && typeof entry === 'object') {
+        for (const field of ['status', 'morningStatus', 'afternoonStatus']) {
+          const status = normalize(entry[field]);
+          if (status !== entry[field]) {
+            entry[field] = status;
+            repaired++;
+          }
+        }
+      }
+    }
+  }
+  if (repaired) console.warn(`[PLANNING] Normalized ${repaired} legacy status labels to type IDs.`);
+  return days;
+}
+
 // Read planning JSON file with merged permanent config
 function getPlanningData(pi) {
   try {
@@ -117,7 +149,7 @@ function getPlanningData(pi) {
       pi,
       startDate: fileData.startDate || '',
       endDate: fileData.endDate || '',
-      days: fileData.days || {},
+      days: normalizePlanningStatuses(fileData.days || {}, getPlanningTypes()),
       members: permConfig.members || [],
       teams: permConfig.teams || {},
       memberSettings: permConfig.memberSettings || {},
@@ -152,7 +184,7 @@ async function savePlanningData(pi, data) {
     await savePermanentConfig(permConfig);
 
     // Prune before saving daily_data
-    let prunedDays = pruneOldDailyData(data.days || {});
+    let prunedDays = pruneOldDailyData(normalizePlanningStatuses(data.days || {}, getPlanningTypes()));
 
     // Save only to the daily_data file
     const dailyData = {
@@ -365,15 +397,15 @@ function getCapacityFromPlanning(pi, iterationDates) {
   const endStr = data.endDate;
 
   if (startStr && endStr) {
-    const start = new Date(startStr);
-    const end = new Date(endStr);
+    const start = new Date(startStr + 'T00:00:00');
+    const end = new Date(endStr + 'T00:00:00');
 
+    let dayCount = 0;
     for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
       const year = d.getFullYear();
       const month = String(d.getMonth() + 1).padStart(2, '0');
       const day = String(d.getDate()).padStart(2, '0');
       const dateStr = `${year}-${month}-${day}`;
-      const dayCount = Math.floor((d - start) / (24 * 60 * 60 * 1000));
       const itNum = Math.floor(dayCount / 14) + 1;
       const itName = `${piName}_${itNum.toString().padStart(2, '0')}`;
 
@@ -432,6 +464,7 @@ function getCapacityFromPlanning(pi, iterationDates) {
           isContractDay
         });
       });
+      dayCount++;
     }
 
     return {
